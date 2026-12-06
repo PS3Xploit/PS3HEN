@@ -557,9 +557,15 @@ void lv1_poke_114(uint64_t _addr, uint64_t value)
 	return;
 }
 
+// frameshift only install some of our hvcalls, so don't rely on this one
 uint32_t BadWDSD_IsHvcallInstalled()
 {
 	return lv1_test_peekpoke();
+}
+
+uint32_t is_hen_lv1()
+{
+	return (lv1_peekd(0x250) == 0xddccbbaa44332211);
 }
 
 void BadWDSD_TryInstallHvcall()
@@ -567,20 +573,18 @@ void BadWDSD_TryInstallHvcall()
 	if (!BadWDSD_IsExploited())
 		return;
 
-	if (BadWDSD_IsHvcallInstalled())
+	if (is_hen_lv1())
 		return;
 
-	#ifdef DEBUG
-		DPRINTF("BadWDSD_TryInstallHvcall()\n");
-	#endif
+#ifdef DEBUG
+	DPRINTF("BadWDSD_TryInstallHvcall()\n");
+#endif
 
 	uint64_t table_addr = 0x372D08; // >= 4.70?
 
 	{
 		{
-			#ifdef DEBUG
-				DPRINTF("Installing hvcall peek64(34)\n");
-			#endif
+			// peek64(34)
 
 			uint64_t code_addr = 0x130;
 			lv1_poke_114(code_addr + 0, 0xE86300004E800020);
@@ -589,9 +593,7 @@ void BadWDSD_TryInstallHvcall()
 		}
 
 		{
-			#ifdef DEBUG
-				DPRINTF("Installing hvcall poke64(35)\n");
-			#endif
+			// poke64(35)
 
 			uint64_t code_addr = 0x140;
 
@@ -601,13 +603,8 @@ void BadWDSD_TryInstallHvcall()
 			lv1_poke_114(table_addr + (35 * 8), code_addr);
 		}
 
-//#if !DEBUG
-#if 1
-
 		{
-			#ifdef DEBUG
-				DPRINTF("Installing hvcall exec(36)\n");
-			#endif
+			// exec(36)
 
 			uint64_t code_addr = 0x150;
 
@@ -624,9 +621,7 @@ void BadWDSD_TryInstallHvcall()
 		}
 
 		{
-			#ifdef DEBUG
-				DPRINTF("Installing hvcall peek32(37)\n");
-			#endif
+			// peek32(37)
 
 			uint64_t code_addr = 0x180;
 			lv1_poke_114(code_addr + 0, 0x806300004E800020);
@@ -635,9 +630,7 @@ void BadWDSD_TryInstallHvcall()
 		}
 
 		{
-			#ifdef DEBUG
-				DPRINTF("Installing hvcall poke32(38)\n");
-			#endif
+			// poke32(38)
 
 			uint64_t code_addr = 0x190;
 
@@ -647,20 +640,36 @@ void BadWDSD_TryInstallHvcall()
 			lv1_poke_114(table_addr + (38 * 8), code_addr);
 		}
 
-#endif
+		{
+			// 182/183
+
+			// 0x309E48
+
+			// 38 00 00 00 E8 83 00 18
+			// E8 84 00 00 F8 83 00 C8
+			// 4E 80 00 20 38 00 00 00
+			// E8 A3 00 20 E8 83 00 18
+			// F8 A4 00 00 4E 80 00 20
+
+			uint64_t addr = 0x309E48;
+
+			lv1_poke_114(addr + 0, 0x38000000E8830018);
+			lv1_poke_114(addr + 8, 0xE8840000F88300C8);
+			lv1_poke_114(addr + 16, 0x4E80002038000000);
+			lv1_poke_114(addr + 24, 0xE8A30020E8830018);
+			lv1_poke_114(addr + 32, 0xF8A400004E800020);
+		}
 	}
 
 	if (!BadWDSD_IsHvcallInstalled())
-	{
-		#ifdef DEBUG
-			DPRINTF("Install failed!\n");
-		#endif
 		return;
-	}
 
-	#ifdef DEBUG
-		DPRINTF("Install success!\n");
-	#endif
+	// hen lv1 marker
+	lv1_poke_114(0x250, 0xddccbbaa44332211);
+
+#ifdef DEBUG
+	DPRINTF("Install success!\n");
+#endif
 }
 
 LV2_SYSCALL2(uint64_t, sys_cfw_peek_lv1, (uint64_t _addr))
@@ -1305,6 +1314,11 @@ LV2_SYSCALL2(int64_t, syscall8, (uint64_t function, uint64_t param1, uint64_t pa
 
 		case SYSCALL8_OPCODE_HEN_REV:
 			return HEN_REV;
+		break;
+
+		case SYSCALL8_OPCODE_INSTALL_HEN_HVCALL:
+			BadWDSD_TryInstallHvcall();
+			return 0;
 		break;
 
 		/*case SYSCALL8_OPCODE_GENERIC_DEBUG:
