@@ -608,25 +608,25 @@ void BadWDSD_TryInstallHvcall()
 
 			uint64_t code_addr = 0x150;
 
-			lv1_poke_114(code_addr + 0, 0x3821FFF07C0802A6);
-			lv1_poke_114(code_addr + 8, 0xF80100003821FF80);
+			lv1_poked(code_addr + 0, 0x3821FFF07C0802A6);
+			lv1_poked(code_addr + 8, 0xF80100003821FF80);
 
-			lv1_poke_114(code_addr + 16, 0x7D2903A64E800421);
-			lv1_poke_114(code_addr + 24, 0x38210080E8010000);
+			lv1_poked(code_addr + 16, 0x7D2903A64E800421);
+			lv1_poked(code_addr + 24, 0x38210080E8010000);
 
-			lv1_poke_114(code_addr + 32, 0x7C0803A638210010);
-			lv1_poke_114(code_addr + 40, 0x4E80002000000000);
+			lv1_poked(code_addr + 32, 0x7C0803A638210010);
+			lv1_poked(code_addr + 40, 0x4E80002000000000);
 
-			lv1_poke_114(table_addr + (36 * 8), code_addr);
+			lv1_poked(table_addr + (36 * 8), code_addr);
 		}
 
 		{
 			// peek32(37)
 
 			uint64_t code_addr = 0x180;
-			lv1_poke_114(code_addr + 0, 0x806300004E800020);
+			lv1_poked(code_addr + 0, 0x806300004E800020);
 
-			lv1_poke_114(table_addr + (37 * 8), code_addr);
+			lv1_poked(table_addr + (37 * 8), code_addr);
 		}
 
 		{
@@ -634,10 +634,10 @@ void BadWDSD_TryInstallHvcall()
 
 			uint64_t code_addr = 0x190;
 
-			lv1_poke_114(code_addr + 0, 0x9083000038600000);
-			lv1_poke_114(code_addr + 8, 0x4E80002000000000);
+			lv1_poked(code_addr + 0, 0x9083000038600000);
+			lv1_poked(code_addr + 8, 0x4E80002000000000);
 
-			lv1_poke_114(table_addr + (38 * 8), code_addr);
+			lv1_poked(table_addr + (38 * 8), code_addr);
 		}
 
 		{
@@ -653,11 +653,22 @@ void BadWDSD_TryInstallHvcall()
 
 			uint64_t addr = 0x309E48;
 
-			lv1_poke_114(addr + 0, 0x38000000E8830018);
-			lv1_poke_114(addr + 8, 0xE8840000F88300C8);
-			lv1_poke_114(addr + 16, 0x4E80002038000000);
-			lv1_poke_114(addr + 24, 0xE8A30020E8830018);
-			lv1_poke_114(addr + 32, 0xF8A400004E800020);
+			lv1_poked(addr + 0, 0x38000000E8830018);
+			lv1_poked(addr + 8, 0xE8840000F88300C8);
+			lv1_poked(addr + 16, 0x4E80002038000000);
+			lv1_poked(addr + 24, 0xE8A30020E8830018);
+			lv1_poked(addr + 32, 0xF8A400004E800020);
+		}
+
+		{
+			// lv2 hash
+
+			lv1_poked(0x370F20, 0x8000000000000000);
+			lv1_poked(0x370F28, 16);
+
+			lv1_poked(0x370F30, 0xfa60f9a679d561e2);
+			lv1_poked(0x370F30 + 8, 0x4766aa39b90084b0);
+			lv1_poked(0x370F30 + 16, 0x0b27d2ff00000000);
 		}
 	}
 
@@ -665,7 +676,7 @@ void BadWDSD_TryInstallHvcall()
 		return;
 
 	// hen lv1 marker
-	lv1_poke_114(0x250, 0xddccbbaa44332211);
+	lv1_poked(0x250, 0xddccbbaa44332211);
 
 #ifdef DEBUG
 	DPRINTF("Install success!\n");
