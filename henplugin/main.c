@@ -1120,11 +1120,12 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 	cellFsUnlink("/dev_hdd0/Latest_HEN_Installer_WMM_signed.pkg");
 	
 	// Check for LV1 privileges
-	if(is_hen_installing==0)
-	{
-		// Check for BadWDSD exploit
-		check_hen_lv1();
+	
+	// Check for BadWDSD/Frameshift exploit
+	check_hen_lv1();
 		
+	if(is_hen_installing==0)
+	{	
 		// Check for Frameshift toggle
 		hen_lv1_toggle=(cellFsStat("/dev_hdd0/hen/toggles/frameshift.on",&stat));
 		
