@@ -87,6 +87,10 @@ int is_hen_installing = 0;
 int use_wmm_pkg = 0;
 int usb_emergency_update = 0;
 int hen_restore = 0;
+int hen_lv1_active = 0;// 1 is ACTIVE
+int hen_lv1_toggle = 1; //1 is OFF
+int badwdsd_active = 0;
+int frameshift_active = 0;
 
 extern int vshmain_87BB0001(int param);
 int (*vshtask_notify)(int, const char *) = NULL;
@@ -208,6 +212,22 @@ static void * getNIDfunc(const char * vsh_module, uint32_t fnid, int offset)
 		table += 4;
 	}
 	return 0;
+}
+
+// XAI Plugin
+typedef struct
+{
+	void (*Action)(const char *);
+} xai_act0_if;
+
+static const char *xai_action;
+
+static void xai_plugin_callback(void)
+{
+	xai_act0_if *xai_interface = (xai_act0_if *)plugin_GetInterface(View_Find("xai_plugin"), 0x41435430);
+
+	if(xai_interface)
+		xai_interface->Action(xai_action);
 }
 
 // LV2 Syscalls
@@ -746,6 +766,16 @@ int hen_updater(void)
 	return 0;
 }
 
+static void call_xai(const char *action)
+{
+	xai_action = action;
+
+	if(View_Find("xai_plugin"))
+		xai_plugin_callback();
+	else
+		LoadPluginById(0x1D, (void *)xai_plugin_callback);
+}
+
 // Toggles can be accessed by HFW Tools menu
 // Clear Browser and PSN Cache (thanks xfrcc for original idea)
 // Clear PSN cache (thanks LuanTeles)
@@ -954,15 +984,24 @@ static void package_install(void)
 	}
 }
 
-static void check_badwdsd(void);
-static void check_badwdsd(void)
+static void check_hen_lv1(void);
+static void check_hen_lv1(void)
 {
-	// Check partial text string (Sony Cel) in LV1 that is normally inaccessible from hen
-	// TODO: find a better way later (from payload?)
-	if (lv1_peek(0x323740) == 0x536F6E792043656CULL) {
-		char msg_badwdsd[0x80];
-		sprintf(msg_badwdsd, "BadWDSD has been detected.\nYou have elevated privileges!");
-		show_msg((char *)msg_badwdsd);
+	char msg_lv1_check[0x80];
+	
+	// Check for BadWDSD/qCFW lv1 marker
+	if (lv1_peek(0x240) == 0x99887766ddccbbaaULL) {
+		hen_lv1_active = 1;
+		badwdsd_active = 1;
+		sprintf(msg_lv1_check, "BadWDSD has been detected.\nYou have elevated privileges!");
+		show_msg((char *)msg_lv1_check);
+	}
+	// Check for Frameshift lv1 marker
+	else if (lv1_peek(0x250) == 0xddccbbaa44332211ULL) {
+		hen_lv1_active = 1;
+		frameshift_active = 1;
+		sprintf(msg_lv1_check, "Frameshift has been detected.\nYou have elevated privileges!");
+		show_msg((char *)msg_lv1_check);
 	}
 }
 
@@ -1006,9 +1045,6 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 
 	enable_ingame_screenshot();
 	reload_xmb();
-	
-	// Check for BadWDSD exploit
-	check_badwdsd();
 
 	CellFsStat stat;
 
@@ -1082,6 +1118,30 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 	DPRINTF("HENPLUGIN->Removing any leftover temp installer packages\n");
 	cellFsUnlink("/dev_hdd0/Latest_HEN_Installer_signed.pkg");
 	cellFsUnlink("/dev_hdd0/Latest_HEN_Installer_WMM_signed.pkg");
+	
+	// Check for LV1 privileges
+	if(is_hen_installing==0)
+	{
+		// Check for BadWDSD exploit
+		check_hen_lv1();
+		
+		// Check for Frameshift toggle
+		hen_lv1_toggle=(cellFsStat("/dev_hdd0/hen/toggles/frameshift.on",&stat));
+		
+		if ((hen_lv1_active==0) && (hen_lv1_toggle==0))
+		{
+			show_msg((char*)"Running Frameshift Exploit...\n");
+			sys_timer_usleep(5000000);
+			call_xai("hen_lv1_run_exploit");
+			sys_timer_usleep(2000000);
+		}
+		
+		// Check for Frameshift exploit
+		if ((badwdsd_active==0) && (frameshift_active==0))
+		{
+			check_hen_lv1();
+		}
+	}
 	
 	if((do_install_hen!=0) || (do_update==1) || hen_restore!=0)
 	{
