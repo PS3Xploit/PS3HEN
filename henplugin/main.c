@@ -1131,7 +1131,7 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 		
 		if ((hen_lv1_active==0) && (hen_lv1_toggle==0))
 		{
-			show_msg((char*)"Running Frameshift Exploit...\n");
+			show_msg((char*)"Running Frameshift Exploit...\nby sagemono");
 			sys_timer_usleep(5000000);
 			call_xai("hen_lv1_run_exploit");
 			sys_timer_usleep(2000000);
