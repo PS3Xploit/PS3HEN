@@ -13,6 +13,7 @@
 #include <lv2/thread.h>
 #include <lv2/syscall.h>
 #include <lv2/time.h>
+#include <lv1/patch.h>
 #include <debug.h>
 #include "common.h"
 #include "modulespatch.h"
@@ -676,94 +677,8 @@ LV2_HOOKED_FUNCTION_PRECALL_2(int, post_lv1_call_99_wrapper, (uint64_t *spu_obj,
 
 	//DPRINTF("IS_PTR:%x\n",is_ptr);
 
-	if(is_ptr==0x80) //new
-	{
-		uint64_t type = *(uint64_t *)(saved_sce_hdr + 0x48);
-		if ((type >= 0x200) || (type == 0x130))
-		{
-			sleep_done = 0;
-			event_queue_drain(result_queue);
-			event_port_send(command_port, CMD_DISABLE_PATCHES, (uint64_t)&res, 0);
-			event_queue_receive(result_queue, &event, 0);
-			event_queue_drain(result_queue);
-
-			#ifdef DEBUG
-				DPRINTF("SELF loading!\n");
-			#endif
-
-			suspend_intr();
-			uint64_t state = spin_lock_irqsave();
-
-			// --- NPDRM / Retail Type Detection --- thanks to @aomsin2526
-			uint64_t self_header_addr = (uint64_t)saved_sce_hdr;
-			struct SceHeader_s *sceHeader = (struct SceHeader_s *)self_header_addr;
-
-			uint8_t isNpdrm = 0;
-			uint8_t isRetailNpdrm = 0;
-			uint8_t isRetailNonNpdrm = 0;
-			uint8_t isCustomVshModules = 0;
-
-			if (sceHeader->magic == 0x53434500 && sceHeader->category == 1)
-			{
-				struct SceProgramIdentHeader_s *sceProgramIdentHeader = (struct SceProgramIdentHeader_s *)(self_header_addr + 0x70);
-
-				uint64_t auth_id = sceProgramIdentHeader->program_authority_id;
-				uint64_t program_type = sceProgramIdentHeader->program_type;
-				uint16_t attribute = sceHeader->attribute;
-
-				isCustomVshModules = (auth_id == 0x1070000052000001 && attribute < 0x1C);
-				isNpdrm = (program_type == 8);
-				isRetailNpdrm = (isNpdrm && !isCustomVshModules);
-				isRetailNonNpdrm = (!isNpdrm && !isCustomVshModules);
-			}
-
-			// Delay Selection and Debug Message
-			#ifdef DEBUG
-				const char *elf_type_str = "Homebrew / 3.xx ELF";
-			#endif
-			uint64_t delay_ticks = 0x3000000; // default 0.63 sec
-
-			if (isRetailNpdrm)
-			{
-				delay_ticks = 0x5B52E80; // 1.2 sec
-				#ifdef DEBUG
-					elf_type_str = "Retail NPDRM ELF";
-				#endif
-			}
-			else if (isRetailNonNpdrm)
-			{
-				delay_ticks = 0x3000000; // 0.63 sec
-				#ifdef DEBUG
-					elf_type_str = "Retail non-NPDRM ELF";
-				#endif
-			}
-			else if (isCustomVshModules)
-			{
-				delay_ticks = 0x5B52E80; // 1.2 sec
-				#ifdef DEBUG
-					elf_type_str = "Custom VSH Module";
-				#endif
-			}
-
-			#ifdef DEBUG
-				uint64_t delay_ms = delay_ticks / 79800;
-				DPRINTF("%s detected, sleeping for %llu ticks (~%llu ms)\n", elf_type_str, (unsigned long long)delay_ticks, (unsigned long long)delay_ms);
-			#endif
-
-			current_ticks = get_ticks();
-			target_ticks = current_ticks + delay_ticks;
-			while (get_ticks() < target_ticks) {}
-
-			sleep_done = 1;
-			spin_unlock_irqrestore(state);
-			resume_intr();
-
-			event_port_send(command_port, CMD_ENABLE_PATCHES, (uint64_t)&res, 0);
-			event_queue_receive(result_queue, &event, 0);
-			event_queue_drain(result_queue);
-		}
-	}
-
+	/* SELF-loading disable/delay removed: patches are permanent once LV1 poke is injected,
+	   so no disable cycle and no sleep_done gating delay around SELF authentication. */
 	return 0;
 }
 

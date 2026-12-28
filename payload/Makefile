@@ -75,7 +75,7 @@ CFLAGS = -ffunction-sections -fdata-sections -Os -m64 -fno-builtin -fno-exceptio
 CFLAGS += --std=gnu99
 
 ifeq ($(BUILD_TYPE), debug)
-CFLAGS += -DDEBUG -DTEST 
+CFLAGS += -DDEBUG -DTEST -fno-unwind-tables -fno-asynchronous-unwind-tables -fmerge-all-constants
 endif
 
 ifeq ($(BUILD_TYPE), ps2_debug)

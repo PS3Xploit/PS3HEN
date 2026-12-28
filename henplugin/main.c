@@ -984,6 +984,8 @@ static void package_install(void)
 	}
 }
 
+extern int hen_lv1_run_frameshift(void);
+
 static void check_hen_lv1(void);
 static void check_hen_lv1(void)
 {
@@ -1133,11 +1135,19 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 		{
 			show_msg((char*)"Running Frameshift Exploit...\nby sagemono");
 			sys_timer_usleep(5000000);
-			call_xai("hen_lv1_run_exploit");
-			sys_timer_usleep(2000000);
+
+			if (hen_lv1_run_frameshift())
+			{
+				sys_timer_usleep(500000);
+				check_hen_lv1();
+			}
+			else
+			{
+				show_msg((char*)"Frameshift failed.\nRetry from HFW Tools or reboot.");
+			}
 		}
 		
-		// Check for Frameshift exploit
+		// Re-check if neither path reported active yet
 		if ((badwdsd_active==0) && (frameshift_active==0))
 		{
 			check_hen_lv1();

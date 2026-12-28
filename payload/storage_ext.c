@@ -1243,128 +1243,9 @@ void debug_uninstall(void);
 int um_if_get_token(uint8_t *token,uint32_t token_size,uint8_t *seed,uint32_t seed_size);
 int read_eeprom_by_offset(uint32_t offset, uint8_t *value, uint64_t auth_id);
 
-int enable_patches()
-{
-	DPRINTF("enabling patches!\n");
-	suspend_intr();
-		#if defined (FIRMWARE_4_82DEX) ||  defined (FIRMWARE_4_84DEX)
-			//do_patch(MKA(vsh_patch),0x386000014E800020); // VSH Attach to Debugger
-		#endif
-		
-		//do_patch32(MKA(patch_data1_offset), 0x01000000);
-		do_patch32(MKA(module_sdk_version_patch_offset), NOP);
-		do_patch32(MKA(patch_func8_offset1),0x38600000);
-		do_patch32(MKA(patch_func8_offset2),0x60000000);
-		do_patch32(MKA(user_thread_prio_patch),0x60000000); // for NetISO
-		do_patch32(MKA(user_thread_prio_patch2),0x60000000); // for NetISO
-		do_patch32(MKA(ECDSA_1),0x38600000);
-		do_patch32(MKA(lic_patch),0x38600001); // ignore LIC.DAT check
-		do_patch32(MKA(patch_func9_offset),0x60000000);
-		do_patch32(MKA(fix_80010009),0x60000000);
-		do_patch(MKA(ode_patch),0x38600000F8690000); // fix 0x8001002B / 80010017 errors  known as ODE patch
-		do_patch(MKA(ECDSA_2),0x386000004e800020);
-		do_patch(MKA(mem_base2),0x386000014e800020); // psjailbreak, PL3, etc destroy this function to copy their code there.
-		do_patch(MKA(fix_8001003D),0x63FF003D60000000);
-		do_patch(MKA(fix_8001003E),0x3FE080013BE00000);
-		do_patch(MKA(PATCH_JUMP),0x2F84000448000098);
-
-		*(uint64_t *)MKA(ECDSA_FLAG)=0;
-		//	do_pokes();
-		//	*(uint64_t *)(r4+8)=0; //ecdsa flag
-		
-		#ifdef DEBUG
-			debug_hook();
-		#endif
-		
-		do_hook_all_syscalls();
-		region_patches();
-		modules_patch_init();
-		map_path_patches(0);
-		storage_ext_patches();
-		
-		/* #if defined(FIRMWARE_4_82DEX) || defined (FIRMWARE_4_84DEX)
-			hook_function_with_precall(get_syscall_address(801),sys_fs_open,6);
-			hook_function_with_precall(get_syscall_address(802),sys_fs_read,4);
-			hook_function_with_precall(get_syscall_address(804),sys_fs_close,1);
-		#endif */
-		
-		hook_function_with_cond_postcall(get_syscall_address(724),bnet_ioctl,3);
-		
-		#if defined (FIRMWARE_4_80) || defined (FIRMWARE_4_81) || defined (FIRMWARE_4_82) || defined (FIRMWARE_4_83) || defined (FIRMWARE_4_84) || defined(FIRMWARE_4_85) || defined(FIRMWARE_4_86) || defined(FIRMWARE_4_87) || defined(FIRMWARE_4_88) || defined(FIRMWARE_4_89) || defined(FIRMWARE_4_90) || defined(FIRMWARE_4_91) || defined(FIRMWARE_4_92) || defined(FIRMWARE_4_93)
-			hook_function_with_cond_postcall(um_if_get_token_symbol,um_if_get_token,5);
-			hook_function_with_cond_postcall(update_mgr_read_eeprom_symbol,read_eeprom_by_offset,3);
-		#endif
-		
-	resume_intr();
-
-	return 0;
-}
-
-int disable_patches()
-{
-	DPRINTF("disabling patches\n");
-	suspend_intr();
-	do_patch32(MKA(patch_func8_offset1),0x7FE307B4);
-	
-	#if defined (FIRMWARE_4_81) || defined (FIRMWARE_4_82) || defined (FIRMWARE_4_83) || defined (FIRMWARE_4_84) || defined(FIRMWARE_4_85) || defined(FIRMWARE_4_86) || defined(FIRMWARE_4_87) || defined(FIRMWARE_4_88) || defined(FIRMWARE_4_89) || defined(FIRMWARE_4_91) || defined(FIRMWARE_4_92) || defined(FIRMWARE_4_93)
-		do_patch32(MKA(patch_func8_offset2),0x48216FB5);
-		do_patch32(MKA(lic_patch),0x48240EED); // ignore LIC.DAT check
-		
-	#elif defined (FIRMWARE_4_82DEX) || defined (FIRMWARE_4_84DEX)
- 		do_patch32(MKA(patch_func8_offset2),0x4821B4BD);
-		do_patch32(MKA(lic_patch),0x482584B5); // ignore LIC.DAT check
-		//do_patch(MKA(vsh_patch),0xE92280087C0802A6); // VSH Attach to Debugger
-		
-	#elif defined (FIRMWARE_4_80) || defined (FIRMWARE_4_90)
-		do_patch32(MKA(patch_func8_offset2),0x48216FAD);
-		do_patch32(MKA(lic_patch),0x48240EE5); // ignore LIC.DAT check
-	#endif
-	
-	do_patch32(MKA(module_sdk_version_patch_offset), 0x419D0008);        
-	do_patch32(MKA(user_thread_prio_patch),0x419DFF84); // for NetISO
-	do_patch32(MKA(user_thread_prio_patch2),0x419D0258); // for NetISO
-	do_patch32(MKA(ECDSA_1),0x7FE307B4);
-	do_patch32(MKA(patch_func9_offset),0x419e00ac);
-	do_patch32(MKA(fix_80010009),0x419e00ac);
-	do_patch(MKA(ode_patch),0xE86900007C6307B4); // fix 0x8001002B / 80010017 errors  known as ODE patch
-	do_patch(MKA(ECDSA_2),0xF821FE617CE802A6);
-	do_patch(MKA(mem_base2),0xF821FEB17C0802A6); // psjailbreak, PL3, etc destroy this function to copy their code there.
-	do_patch(MKA(fix_8001003D),0x63FF003D419EFFD4);
-	do_patch(MKA(fix_8001003E),0x3FE0800163FF003E);
-	do_patch(MKA(PATCH_JUMP),0x2F840004409C0048);
-
-	*(uint64_t *)MKA(ECDSA_FLAG)=0;
-	resume_intr();
-	unhook_all_modules();
-
-	unhook_all_storage_ext();
-	unhook_all_region();
-	unhook_all_map_path();
-	
-	/* #if defined(FIRMWARE_4_82DEX) || defined (FIRMWARE_4_84DEX)
-		unhook_function_with_precall(get_syscall_address(801),sys_fs_open,6);
-		unhook_function_with_precall(get_syscall_address(802),sys_fs_read,4);
-		unhook_function_with_precall(get_syscall_address(804),sys_fs_close,1);
-	#endif */
-	
-	unhook_function_with_cond_postcall(get_syscall_address(724),bnet_ioctl,3);
-	//remove_pokes();
-		
-	#if defined (FIRMWARE_4_80) || defined (FIRMWARE_4_81) || defined (FIRMWARE_4_82) || defined (FIRMWARE_4_83) || defined (FIRMWARE_4_84) || defined(FIRMWARE_4_85) || defined(FIRMWARE_4_86) || defined(FIRMWARE_4_87) || defined(FIRMWARE_4_88) || defined(FIRMWARE_4_89) || defined(FIRMWARE_4_90) || defined(FIRMWARE_4_91) || defined(FIRMWARE_4_92) || defined(FIRMWARE_4_93)
-		suspend_intr();
-		unhook_function_with_cond_postcall(um_if_get_token_symbol,um_if_get_token,5);
-		unhook_function_with_cond_postcall(update_mgr_read_eeprom_symbol,read_eeprom_by_offset,3);
-		resume_intr();
-	#endif
-
-	remove_syscall_handler();
-	
-	#ifdef DEBUG
-		debug_uninstall();
-	#endif
-	
-	return 0;
-}
+/* enable_patches() / disable_patches() removed: LV2 patches are permanent, applied
+   once at payload init by apply_kernel_patches(), never disabled/restored.
+   Both CMD_ENABLE_PATCHES and CMD_DISABLE_PATCHES are no-ops below. */
 
 int process_get_psx_video_mode(void)
 {
@@ -1525,11 +1406,11 @@ void dispatch_thread_entry(uint64_t arg)
 			break;
 
 			case CMD_ENABLE_PATCHES:
-				cmd_result=enable_patches();
+				cmd_result=0; /* permanent, applied at init */
 			break;
 
 			case CMD_DISABLE_PATCHES:
-				cmd_result=disable_patches();
+				cmd_result=0; /* permanent patches: no restore */
 			break;
 		}
 
