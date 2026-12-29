@@ -656,8 +656,80 @@ struct SceProgramIdentHeader_s
     uint64_t padding;
 };
 
-LV2_HOOKED_FUNCTION_PRECALL_2(int, post_lv1_call_99_wrapper, (uint64_t *spu_obj, uint64_t *spu_args))
+/* SELF loader synchronization and recovery support. */
+
+/* First loader message: event queue at object + 0x80, first element at queue + 0x48. */
+#define LOADER_READY(obj)	(*(volatile uint64_t *)((uint64_t)(obj) + 0x80 + 0x48) != 0)
+
+#define TICKS(ms)		((ms) * 79800ULL)
+#define LOADER_MAX		TICKS(5000)
+
+static volatile uint64_t loader_end;
+static volatile uint64_t check_end;
+static volatile uint64_t last_sent;
+
+#ifdef DEBUG
+	/* Last request before the final check or within its first 200 ms (port << 16 | service number). */
+	static volatile uint64_t last_request;
+	static volatile unsigned int last_id;
+#endif
+
+/* Delay system-controller requests while the SELF loader is active. */
+LV2_HOOKED_FUNCTION_POSTCALL_3(void, uart_send_hook, (uint64_t *port, void *data, uint64_t size))
 {
+	volatile uint64_t *end = (*port == 2) ? &loader_end : &check_end;
+
+	#ifdef DEBUG
+		uint64_t now = get_ticks();
+
+		if (check_end == 0 || now + LOADER_MAX - check_end < TICKS(200))
+		{
+			last_request = now;
+			last_id = (*port << 16) | *(uint16_t *)(data + 8);
+		}
+	#endif
+
+	while (*end - get_ticks() <= LOADER_MAX)	/* Unsigned subtraction is false when end is zero or expired. */
+		timer_usleep(2000);
+
+	if (*port == 2)
+		last_sent = get_ticks();
+}
+
+static __attribute__((noinline)) void loader_call(uint64_t func, uint64_t *obj, uint64_t a, uint64_t b, uint64_t c)
+{
+	f_desc_t f;
+	void (*call)(uint64_t *, uint64_t, uint64_t, uint64_t) = get_function_ptr(func, &f);
+
+	call(obj, a, b, c);
+}
+
+/* This hook runs immediately before the loader starts (POSTCALL). */
+LV2_HOOKED_FUNCTION_POSTCALL_2(int, post_lv1_call_99_wrapper, (uint64_t *spu_obj, uint64_t *spu_args))
+{
+	#ifdef DEBUG
+		uint64_t before = get_ticks();
+	#endif
+
+	/* Let the current system-controller request finish before holding later requests. */
+	loader_end = check_end = 0;
+	int locked = (mutex_lock(syscon_mutex, 2000000) == 0);	/* Wait at most two seconds. */
+	loader_end = get_ticks() + LOADER_MAX;
+
+	if (locked)
+		mutex_unlock(syscon_mutex);
+
+	/* Requests without an answer (LEDs and buzzer) do not take this mutex. */
+	while (get_ticks() - last_sent < TICKS(50))
+		timer_usleep(1000);
+
+	#ifdef DEBUG
+		int waited = (int)((get_ticks() - before) / 79800);
+
+		if (waited)
+			DPRINTF("[SELF] waited %d ms for the system controller\n", waited);
+	#endif
+
 	sleep_done=1;
 	process_t process = get_current_process();
 
@@ -817,9 +889,46 @@ LV2_PATCHED_FUNCTION(int, modules_patching, (uint64_t *arg1, uint32_t *arg2))
 	}
 	else
 	{
-		decrypt_func(arg1, arg2);
+		int rt_ret, lost = 0;
+		uint64_t start = get_ticks();
+
+		/* Final SELF-loader check. */
+		if (((uint8_t *)ptr)[0x13] == 0xFF)
+		{
+			loader_end = check_end = start + LOADER_MAX;
+
+			while (!LOADER_READY(arg1) && get_ticks() - start < TICKS(2000))
+				timer_usleep(1000);
+
+			/* Recover if LV2 did not receive the loader response. */
+			lost = !LOADER_READY(arg1) && (ptr[0x10/8] & 3) == 2;
+			if (lost)
+			{
+				#ifdef DEBUG
+					DPRINTF("[SELF] retry after %d ms\n", (int)((get_ticks() - start) / 79800));
+				#endif
+				loader_call(loader_event_symbol, arg1, 2, 1, 0x34);
+			}
+		}
+
+		rt_ret = decrypt_func(arg1, arg2);
+		(void)rt_ret;
+
+		if (lost)
+			loader_call(loader_stop_symbol, arg1, 0, 0, 0);
+
+		#ifdef DEBUG
+			/* Log the result, flags, duration, and last system-controller request. */
+			if (((uint8_t *)ptr)[0x13] && *arg2 != 0x2C)
+				DPRINTF("[SELF] result %x %x %lx %d %x %d\n", rt_ret, *arg2, ptr[0x10/8], (int)((get_ticks() - start) / 79800), last_id, (int)((int64_t)(last_request - start) / 79800));
+		#endif
+
 		buf = (uint32_t *)saved_buf;
 	}
+
+	/* Clear loader state after the final response. */
+	if (((uint8_t *)ptr)[0x13] == 0xFF)
+		loader_end = check_end = 0;
 
 	total += ptr32[4/4];
 
@@ -1084,7 +1193,7 @@ int prx_load_vsh_plugin(unsigned int slot, char *path, void *arg, uint32_t arg_s
 		prx_unload_module(prx, vsh_process);
 	}
 
-	#ifndef  DEBUG
+	#ifdef DEBUG
 		DPRINTF("Vsh plugin load: %x\n", ret);
 	#endif
 
@@ -1325,7 +1434,9 @@ void load_boot_plugins_kernel(void)
 
 				if (ret >= 0)
 				{
+					#ifdef DEBUG
 					DPRINTF("Load boot plugin %s -> %x\n", path, current_slot_kernel);
+					#endif
 					current_slot_kernel++;
 					num_loaded_kernel++;
 			         }
@@ -1391,7 +1502,9 @@ void load_boot_plugins(void)
 
 				if (ret >= 0)
 				{
+					#ifdef DEBUG
 					DPRINTF("Load boot plugin %s -> %x\n", path, current_slot);
+					#endif
 					current_slot++;
 					num_loaded++;
 			}
@@ -1428,7 +1541,8 @@ void load_boot_plugins(void)
 
 void modules_patch_init(void)
 {
-	hook_function_with_precall(lv1_call_99_wrapper_symbol, post_lv1_call_99_wrapper, 2);
+	hook_function_with_postcall(lv1_call_99_wrapper_symbol, post_lv1_call_99_wrapper, 2);
+	hook_function_with_postcall(uart_send_symbol, uart_send_hook, 3);
 	patch_call(patch_func2_offset, modules_patching);
 	hook_function_with_cond_postcall(modules_verification_symbol, pre_modules_verification, 2);
 	hook_function_with_postcall(map_process_memory_symbol, pre_map_process_memory, 7);
@@ -1451,7 +1565,8 @@ void unhook_all_modules(void)
 	
 	clear_icache((void *)MKA(patch_func2_offset),4);
 	do_patch32(MKA(decrypt_func_symbol+0x40),0x419e0020);
-	unhook_function_with_precall(lv1_call_99_wrapper_symbol, post_lv1_call_99_wrapper, 2);
+	unhook_function_with_postcall(lv1_call_99_wrapper_symbol, post_lv1_call_99_wrapper, 2);
+	unhook_function_with_postcall(uart_send_symbol, uart_send_hook, 3);
 	unhook_function_with_cond_postcall(modules_verification_symbol, pre_modules_verification, 2);
 	unhook_function_with_postcall(map_process_memory_symbol, pre_map_process_memory, 7);
 	

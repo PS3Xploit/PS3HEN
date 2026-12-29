@@ -152,6 +152,12 @@
 #define modules_verification_symbol						0x58AB8
 #define authenticate_program_segment_symbol				0x5A910
 
+/* SELF loader */
+#define uart_send_symbol								0x17090
+#define loader_event_symbol								0x4EF10
+#define loader_stop_symbol								0x34930
+#define syscon_mutex									((mutex_t)MKA(0x4755C8))
+
 #define prx_load_module_symbol							0x88C04
 #define prx_start_module_symbol							0x878D0
 #define prx_stop_module_symbol							0x88CA8
@@ -438,6 +444,12 @@
 #define lv1_call_99_wrapper_symbol						0x52850
 #define modules_verification_symbol						0x5C488
 #define authenticate_program_segment_symbol				0x5E2E0
+
+/* SELF loader */
+#define uart_send_symbol								0x17090
+#define loader_event_symbol								0x4EF10
+#define loader_stop_symbol								0x34930
+#define syscon_mutex									((mutex_t)MKA(0x4755C8))
 
 #define prx_load_module_symbol							0x8D308
 #define prx_start_module_symbol							0x8BFD4
@@ -729,6 +741,12 @@
 #define lv1_call_99_wrapper_symbol						0x4EEA4
 #define modules_verification_symbol						0x58AB4
 #define authenticate_program_segment_symbol				0x5A90C
+
+/* SELF loader */
+#define uart_send_symbol								0x17090
+#define loader_event_symbol								0x4EF10
+#define loader_stop_symbol								0x34930
+#define syscon_mutex									((mutex_t)MKA(0x4755C8))
 
 #define prx_load_module_symbol							0x88C00
 #define prx_start_module_symbol							0x878CC
