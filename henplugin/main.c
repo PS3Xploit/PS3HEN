@@ -88,7 +88,6 @@ int use_wmm_pkg = 0;
 int usb_emergency_update = 0;
 int hen_restore = 0;
 int hen_lv1_active = 0;// 1 is ACTIVE
-int hen_lv1_toggle = 1; //1 is OFF
 int badwdsd_active = 0;
 int frameshift_active = 0;
 
@@ -1128,10 +1127,9 @@ static void henplugin_thread(__attribute__((unused)) uint64_t arg)
 		
 	if(is_hen_installing==0)
 	{	
-		// Check for Frameshift toggle
-		hen_lv1_toggle=(cellFsStat("/dev_hdd0/hen/toggles/frameshift.on",&stat));
+		// Check LV1 state
 		
-		if ((hen_lv1_active==0) && (hen_lv1_toggle==0))
+		if ((hen_lv1_active==0))
 		{
 			show_msg((char*)"Running Frameshift Exploit...\nby sagemono");
 			sys_timer_usleep(5000000);
