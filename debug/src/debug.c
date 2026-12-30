@@ -100,6 +100,51 @@ struct debug_block dbg_ __attribute__((aligned(32)));
 static int debug_initialized = 0;
 static int header_size;
 
+#ifdef gelic_card_symbol
+
+/* The card has a single TX channel and it belongs to the LV2 network driver, which takes it by changing its state
+   from 3 (idle) to 4 and gives it back in the TX interrupt. Starting the card behind its back breaks the driver:
+   "Lv2 internal error" (SRR0 0xA4A78, DAR 0x18) or freeze when the network is busy. So take our turn the same way. */
+static volatile uint64_t *tx_state;
+
+static int card_lock(void)
+{
+	uint64_t *card = *(uint64_t **)MKA(gelic_card_symbol);
+	uint64_t state, msr;
+	int i;
+
+	if (!card || card[1] != dev_id || card[2] != bus_id)
+		return 1;
+
+	tx_state = (uint64_t *)(card[5] + 48);
+
+	for (i=0; i<100000; i++)	/* about 5 ms */
+	{
+		state = __sync_val_compare_and_swap(tx_state, 3, 4);
+
+		if (state == 3 || state == 2)	/* our turn, or network stopped */
+			return 1;
+	}
+
+	/* Network busy: lose this message, unless interrupts are off (kernel panic). */
+	__asm__ __volatile__("mfmsr %0" : "=r"(msr));
+	return !(msr & 0x8000);
+}
+
+/* Only when nothing was sent: otherwise the TX interrupt of our message does it. */
+static void card_unlock(void)
+{
+	if (tx_state)
+		__sync_val_compare_and_swap(tx_state, 4, 3);
+}
+
+#else
+
+#define card_lock()	1
+#define card_unlock()
+
+#endif
+
 #ifdef PS2EMU
 
 void debug_install(void)
@@ -247,6 +292,7 @@ int debug_end(void)
 	return unmap_dma_mem(bus_id, dev_id, bus_addr, sizeof(struct debug_block));
 }
 
+/* buffer = NULL: the text is already in pmsg and the caller has called card_lock() */
 int64_t debug_print(const char* buffer, size_t msgsize)
 {
 	const char *msg = buffer ? buffer : pmsg;
@@ -259,7 +305,12 @@ int64_t debug_print(const char* buffer, size_t msgsize)
 		//return kernel_debug_plugin(msg, msgsize);// Override normal stage2 debug output with plugins
 	
 	if (buffer)
+	{
+		if (!card_lock())
+			return -1;
+
 		memcpy(pmsg, buffer, msgsize);
+	}
 
 	dbg->descr.buf_size = header_size + msgsize;
 	h_ip->total_length = msgsize + sizeof(struct udphdr) + sizeof(struct iphdr);
@@ -282,9 +333,13 @@ int64_t debug_print(const char* buffer, size_t msgsize)
 	int ret = lv1_net_start_tx_dma(bus_id, dev_id, bus_addr, 0);
 
 	if (ret)
+	{
+		card_unlock();
 		return ret;
+	}
 
-	while ((dbg->descr.dmac_cmd_status & GELIC_DESCR_DMA_STAT_MASK) == GELIC_DESCR_DMA_CARDOWNED);
+	/* About 20 us. If the card is stuck, give up in less than a second instead of freezing the console. */
+	for (i=0; i<100000000 && (dbg->descr.dmac_cmd_status & GELIC_DESCR_DMA_STAT_MASK) == GELIC_DESCR_DMA_CARDOWNED; i++);
 	return 0;
 }
 
@@ -304,6 +359,9 @@ int64_t debug_print(const char* buffer, size_t msgsize)
 	va_list ap;
 
 	if (!debug_initialized)
+		return -1;
+
+	if (!card_lock())
 		return -1;
 
 	va_start(ap, fmt);

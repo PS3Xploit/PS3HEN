@@ -37,6 +37,7 @@
 #define memcmp_symbol									0x4C97C
 #define memchr_symbol									0x4C92C
 #define printf_symbol									0x2706AC
+#define gelic_card_symbol								0x4068B0
 #define printfnull_symbol								0x275120
 #define sprintf_symbol				    				0x4EA94
 #define snprintf_symbol				    				0x4EA00
@@ -330,6 +331,7 @@
 #define memcmp_symbol									0x50324
 #define memchr_symbol									0x502D4
 #define printf_symbol									0x278978
+#define gelic_card_symbol								0x4068B0
 #define printfnull_symbol								0x27D400
 #define sprintf_symbol				    				0x5243C
 #define snprintf_symbol				    				0x523A8
@@ -628,6 +630,7 @@
 #define memcmp_symbol									0x4C978
 #define memchr_symbol									0x4C928
 #define printf_symbol									0x2706A0
+#define gelic_card_symbol								0x4068B0
 #define printfnull_symbol								0x275114
 #define sprintf_symbol				    				0x4EA90
 #define snprintf_symbol				    				0x4E9FC
