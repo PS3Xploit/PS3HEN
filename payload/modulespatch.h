@@ -919,9 +919,6 @@ extern uint8_t forced_video_mode;
 /* Functions for kernel */
 void do_patch();
 void do_patch32();
-void do_hook_all_syscalls(void);
-void remove_syscall_handler(void);
-void do_hook_all_syscalls(void);
 void modules_patch_init(void);
 void load_hen_plugin(void);
 void load_boot_plugins(void);

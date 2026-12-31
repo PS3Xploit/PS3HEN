@@ -1539,7 +1539,6 @@ void is_hen_being_installed(void)
 }
 
 
-extern volatile int sleep_done;
 
 int main(void)
 {
@@ -1612,8 +1611,6 @@ int main(void)
 	#endif
 	
 	init_mount_hdd0();
-	sleep_done=1;
-	do_hook_all_syscalls();
 	memset((void *)MKA(0x7e0000),0,0x100);
 	memset((void *)MKA(0x7f0000),0,0x1000);
 	

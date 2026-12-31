@@ -608,34 +608,6 @@ uint64_t res;
 extern event_port_t command_port;
 extern event_queue_t result_queue;
 //f_desc_t func_sleep;
-volatile int sleep_done;
-
-LV2_CONTEXT_SC_HANDLER(uint64_t, syscall_handler, (uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10))
-{
-	suspend_intr();
-
-	if (1)
-	{
-		while(sleep_done==0)
-		{}
-	}
-
-	resume_intr();
-
-	return 1;
-}
-
-void remove_syscall_handler(void)
-{
-	*(uint32_t*)MKA(syscall_call_offset)=0x4e800021;
-	clear_icache((void*)MKA(syscall_call_offset),4);
-	return;
-}
-void do_hook_all_syscalls(void)
-{
-	set_syscall_handler(syscall_handler);
-}
-
 struct SceHeader_s
 {
     uint32_t magic;
@@ -730,7 +702,6 @@ LV2_HOOKED_FUNCTION_POSTCALL_2(int, post_lv1_call_99_wrapper, (uint64_t *spu_obj
 			DPRINTF("[SELF] waited %d ms for the system controller\n", waited);
 	#endif
 
-	sleep_done=1;
 	process_t process = get_current_process();
 
 	saved_buf = (void *)spu_args[0x20/8];
@@ -749,15 +720,11 @@ LV2_HOOKED_FUNCTION_POSTCALL_2(int, post_lv1_call_99_wrapper, (uint64_t *spu_obj
 
 	//DPRINTF("IS_PTR:%x\n",is_ptr);
 
-	/* SELF-loading disable/delay removed: patches are permanent once LV1 poke is injected,
-	   so no disable cycle and no sleep_done gating delay around SELF authentication. */
 	return 0;
 }
 
 LV2_PATCHED_FUNCTION(int, modules_patching, (uint64_t *arg1, uint32_t *arg2))
 {
-	while(sleep_done==0)
-	{}
 	static unsigned int total = 0;
 	static uint32_t *buf;
 	static uint8_t keys[16];
