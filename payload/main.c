@@ -573,8 +573,17 @@ void BadWDSD_TryInstallHvcall()
 	if (!BadWDSD_IsExploited())
 		return;
 
-	if (is_hen_lv1())
-		return;
+	/* Do not skip on the LV1 marker alone: it survives an LV2 reboot,
+	   but the LV2 hash descriptor at 0x370F20 does not -- LV1/lv2ldr
+	   rewrites it (stock size/hash) when LV2 is reloaded, while the
+	   marker, hvcall table and 114 patches stay. Skipping here left
+	   the re-patched LV2 failing appldr's LV2 hash check, so EBOOT
+	   SELF loading blackscreened after LV2 reboot + re-enable HEN.
+	   Every poke below is idempotent, so reinstall unconditionally. */
+#ifdef DEBUG
+	DPRINTF("BadWDSD_TryInstallHvcall: marker=%d lv2_hash_size=0x%lx\n",
+		is_hen_lv1(), (unsigned long)lv1_peekd(0x370F28));
+#endif
 
 #ifdef DEBUG
 	DPRINTF("BadWDSD_TryInstallHvcall()\n");
