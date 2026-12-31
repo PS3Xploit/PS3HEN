@@ -16,6 +16,7 @@ u64 lv1_badwdsd_peek64(u64 addr)
     asm volatile("mtlr 0");
 
     asm volatile("blr");
+    return 0; // unreachable, blr above returns r3 from hvcall
 }
 
 u32 lv1_test_peekpoke()

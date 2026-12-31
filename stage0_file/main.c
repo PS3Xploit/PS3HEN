@@ -25,7 +25,9 @@ typedef struct hen_config
 void *main(void)
 {
 	void *stage2 = NULL;
-	f_desc_t f;	
+	#if defined(FIRMWARE_4_82DEX) || defined (FIRMWARE_4_84DEX)
+	f_desc_t f;
+	#endif
 	cellFsUnlink("/dev_hdd0/HENplugin.sprx");	
 	#if defined(FIRMWARE_4_82DEX) || defined (FIRMWARE_4_84DEX)
 	HEN_CONFIG CONFIG;
