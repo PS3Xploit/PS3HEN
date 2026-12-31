@@ -213,22 +213,6 @@ static void * getNIDfunc(const char * vsh_module, uint32_t fnid, int offset)
 	return 0;
 }
 
-// XAI Plugin
-typedef struct
-{
-	void (*Action)(const char *);
-} xai_act0_if;
-
-static const char *xai_action;
-
-static void xai_plugin_callback(void)
-{
-	xai_act0_if *xai_interface = (xai_act0_if *)plugin_GetInterface(View_Find("xai_plugin"), 0x41435430);
-
-	if(xai_interface)
-		xai_interface->Action(xai_action);
-}
-
 // LV2 Syscalls
 static int sysLv2FsLink(const char *oldpath, const char *newpath)
 {
@@ -763,16 +747,6 @@ int hen_updater(void)
 		return 1;
 	}
 	return 0;
-}
-
-static void call_xai(const char *action)
-{
-	xai_action = action;
-
-	if(View_Find("xai_plugin"))
-		xai_plugin_callback();
-	else
-		LoadPluginById(0x1D, (void *)xai_plugin_callback);
 }
 
 // Toggles can be accessed by HFW Tools menu
