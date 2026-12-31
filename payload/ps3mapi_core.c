@@ -222,14 +222,14 @@ int ps3mapi_process_page_allocate(process_id_t pid, uint64_t size, uint64_t page
 
 		ret = page_export_to_proc(process, kbuf, 0x40000, &vbuf);
 
+		*(uint32_t *)(addr) = 0x3B804000; // li r28, 0x4000
+		clear_icache((void *)addr, 4);
+
 		if (ret != SUCCEEDED)
 		{
 			page_free(process, kbuf, flags);
 			return ENOMEM;
 		}
-
-		*(uint32_t *)(addr) = 0x3B804000; // li r28, 0x4000
-		clear_icache((void *)addr, 4);
 	}
 
 	uint64_t temp_table[2];
@@ -242,11 +242,6 @@ int ps3mapi_process_page_allocate(process_id_t pid, uint64_t size, uint64_t page
 		page_unexport_from_proc(process, vbuf);
 		page_free(process, kbuf, flags);
 		return ret;
-	}
-	
-	if (kbuf)
-	{
-		page_free(process, kbuf, flags);
 	}
 
 	return SUCCEEDED;
