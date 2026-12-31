@@ -1611,6 +1611,8 @@ int main(void)
 	// Check if HEN is being installed and if true, rename boot_plugins.txt
 	is_hen_being_installed();
 	
+	load_hen_plugin();
+	
 	if(boot_plugins_disabled==0)
 	{
 		load_boot_plugins();

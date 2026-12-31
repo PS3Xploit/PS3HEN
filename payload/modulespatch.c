@@ -1450,13 +1450,8 @@ void load_boot_plugins_kernel(void)
 	}
 }
 
-// webMAN integration support
-void load_boot_plugins(void)
+void load_hen_plugin(void)
 {
-	int fd;
-	int current_slot = BOOT_PLUGINS_FIRST_SLOT;
-	int num_loaded = 0;
-
 	if (!vsh_process)
 	{
 		get_vsh_proc();
@@ -1472,6 +1467,14 @@ void load_boot_plugins(void)
 		}
 	}
 	//cellFsUnlink("/dev_hdd0/HENplugin.sprx");
+}
+
+// webMAN integration support
+void load_boot_plugins(void)
+{
+	int fd;
+	int current_slot = BOOT_PLUGINS_FIRST_SLOT;
+	int num_loaded = 0;
 
 	// EVILNAT START
 	// KW / Special thanks to KW for providing an awesome source
