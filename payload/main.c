@@ -1288,8 +1288,9 @@ LV2_SYSCALL2(int64_t, syscall8, (uint64_t function, uint64_t param1, uint64_t pa
 			return sys_map_paths((char **)param1, (char **)param2, param3);
 		break;
 
+		case SYSCALL8_OPCODE_DRM_GET_DATA:
 		case SYSCALL8_OPCODE_VSH_SPOOF_VERSION:
-			return ENOSYS; //sys_vsh_spoof_version((char *)param1);
+			return ENOSYS; // deprecated opcodes
 		break;
 
 		case SYSCALL8_OPCODE_LOAD_VSH_PLUGIN:
