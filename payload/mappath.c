@@ -751,14 +751,15 @@ int get_map_path(uint32_t num, char *path, char *new_path)
 {
 	int ret = EINVAL;
 	if(path && new_path) {
-		lock_mtx(&map_mtx);
+		if(lock_mtx(&map_mtx)!=0)
+			return -1;
 		MapEntry_t* curr = NULL;
 		uint32_t i=0;
 		for(curr=head;curr != NULL && i!=num;curr=curr->next,i++) {}
 		if(curr && i==num && curr->oldpath_len && curr->newpath_len && curr->newpath && curr->oldpath) {
-			copy_to_user(&path, get_secure_user_ptr(curr->oldpath),curr->oldpath_len);
-			copy_to_user(&new_path, get_secure_user_ptr(curr->newpath), curr->newpath_len);
-			ret=0;
+			ret = copy_to_user(curr->oldpath, get_secure_user_ptr(path), curr->oldpath_len + 1);
+			if(ret == SUCCEEDED)
+				ret = copy_to_user(curr->newpath, get_secure_user_ptr(new_path), curr->newpath_len + 1);
 			/* #ifdef DEBUG
 				DPRINTF("get_map_path: slot: 0x%x oldpath: %s -> newpath: %s\n", num, path, new_path);
 			#endif */
