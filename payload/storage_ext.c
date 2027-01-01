@@ -3339,6 +3339,12 @@ static INLINE void do_umount_discfile(void)
 		discfd = UNDEFINED;
 	}
 
+	if (subqfd != UNDEFINED)
+	{
+		cellFsClose(subqfd);
+		subqfd = UNDEFINED;
+	}
+
 	if (discfile)
 	{
 		if (discfile->cached_sector)
@@ -3545,9 +3551,13 @@ if(cd_sector_size != 2352 && cd_sector_size != 2048 && cd_sector_size != 2336 &&
 	{
 		CellFsStat stat;
 
-		ret = cellFsStat(file, &stat); if(stat.st_size < 0x9930) ret = EINVAL;
+		ret = cellFsStat(file, &stat);
+		if (ret == SUCCEEDED && stat.st_size < 0x9930)
+			ret = EINVAL;
+
 		if (ret == SUCCEEDED)
 		{
+			uint64_t cd_size = stat.st_size;
 			// -- AV: cd sector size
 			char *ext = file + (len - 4);
 
@@ -3608,7 +3618,7 @@ if(cd_sector_size != 2352 && cd_sector_size != 2048 && cd_sector_size != 2336 &&
 			discfile_cd = alloc(sizeof(DiscFileCD) + (len+1) + (trackscount * sizeof(ScsiTrackDescriptor)) , 0x27);
 			page_allocate_auto(NULL, CD_CACHE_SIZE * cd_sector_size, 0x2F, (void **)&discfile_cd->cache);
 
-			discfile_cd->num_sectors = stat.st_size / cd_sector_size;
+			discfile_cd->num_sectors = cd_size / cd_sector_size;
 			discfile_cd->numtracks = trackscount;
 			discfile_cd->cached_sector = 0x80000000;
 			discfile_cd->tracks = (ScsiTrackDescriptor *)(discfile_cd+1);
