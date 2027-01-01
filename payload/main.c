@@ -1596,6 +1596,7 @@ int main(void)
 		//DPRINTF("sys_map_path offset 0x%8lx\n",(uint64_t)(uint64_t*)sys_map_path);
 	#endif
 	
+	read_cobra_config();
 	storage_ext_init();
 	modules_patch_init();
 	//drm_init();

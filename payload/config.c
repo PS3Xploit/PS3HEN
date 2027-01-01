@@ -9,6 +9,8 @@
 #include "modulespatch.h"
 
 #define COBRA_CONFIG_FILE	"/dev_hdd0/vm/cobra_cfg.bin"
+#define COBRA_CONFIG_HEADER_SIZE	(offsetof(CobraConfig, bd_video_region))
+#define COBRA_CONFIG_MAX_SIZE	4096
 
 CobraConfig config;
 
@@ -68,8 +70,11 @@ static void check_and_correct(CobraConfig *cfg)
 
 static uint16_t checksum(CobraConfig *cfg)
 {
+	if (cfg->size < COBRA_CONFIG_HEADER_SIZE || cfg->size > sizeof(CobraConfig))
+		return 0;
+
 	uint8_t *buf = &cfg->bd_video_region;
-	uint16_t size = cfg->size - sizeof(cfg->size) - sizeof(cfg->checksum);
+	uint16_t size = cfg->size - COBRA_CONFIG_HEADER_SIZE;
 	uint16_t cs = 0;
 	
 	for (int i = 0; i < size; i++)	
@@ -81,22 +86,29 @@ static uint16_t checksum(CobraConfig *cfg)
 int read_cobra_config(void)
 {
 	int fd;
-	
+	int ret = ENODEV;
+	uint64_t r = 0;
+
+	memset(&config, 0, sizeof(config));
+
 	if (cellFsOpen(COBRA_CONFIG_FILE, CELL_FS_O_RDONLY, &fd, 0, NULL, 0) == 0)
 	{
-		uint64_t r;
-		
-		cellFsRead(fd, &config, sizeof(config), &r);
+		ret = cellFsRead(fd, &config, sizeof(config), &r);
 		cellFsClose(fd);
 	}
-	
-	if (config.size > 4096 || checksum(&config) != config.checksum)	
-		memset(&config, 0, sizeof(config));		
-	else	
-		check_and_correct(&config);	
-	
+
+	if (ret != SUCCEEDED || config.size < COBRA_CONFIG_HEADER_SIZE ||
+		config.size > sizeof(config) || config.size > r || checksum(&config) != config.checksum)
+		memset(&config, 0, sizeof(config));
+	else
+	{
+		memset((uint8_t *)&config + config.size, 0, sizeof(config) - config.size);
+		check_and_correct(&config);
+	}
+
 	config.size = sizeof(config);
-	
+	config.checksum = checksum(&config);
+
 	bd_video_region = config.bd_video_region;
 	dvd_video_region = config.dvd_video_region;
 	
@@ -112,13 +124,13 @@ int read_cobra_config(void)
 int write_cobra_config(void)
 {
 	int fd;
-	uint64_t w;
+	uint64_t w = 0;
 	int ret = 0;
 	
 	if (cellFsOpen(COBRA_CONFIG_FILE, CELL_FS_O_WRONLY|CELL_FS_O_CREAT|CELL_FS_O_TRUNC, &fd, 0666, NULL, 0) != 0)	
 		return ENODEV;	
 	
-	if (cellFsWrite(fd, &config, sizeof(config), &w) != 0)
+	if (cellFsWrite(fd, &config, sizeof(config), &w) != 0 || w != sizeof(config))
 		ret = ENODEV;
 	
 	cellFsClose(fd);	
@@ -127,48 +139,63 @@ int write_cobra_config(void)
 
 int sys_read_cobra_config(CobraConfig *cfg)
 {
-	int erase_size, copy_size;
-	
+	uint16_t size;
 	cfg = get_secure_user_ptr(cfg);
-	
-	if (cfg->size > 4096)
-		return EINVAL;	
-	
-	erase_size = cfg->size-sizeof(config.size);
-	if (erase_size < 0)
-		erase_size = 0;
-	
-	memset(&cfg->checksum, 0, erase_size);
-	
-	copy_size = ((cfg->size > config.size) ? config.size : cfg->size) - sizeof(config.size);
-	if (copy_size < 0)
-		copy_size = 0;
-	
-	/* #ifdef  DEBUG
-		DPRINTF("erase = %d, copy = %d\n", erase_size, copy_size);
-	#endif */
-	
-	memcpy(&cfg->checksum, &config.checksum, copy_size);
-	return 0;
+
+	int ret = copy_from_user(cfg, &size, sizeof(size));
+	if (ret != SUCCEEDED)
+		return ret;
+
+	if (size < COBRA_CONFIG_HEADER_SIZE || size > COBRA_CONFIG_MAX_SIZE)
+		return EINVAL;
+
+	CobraConfig *out = alloc(size, 0x27);
+	if (!out)
+		return ENOMEM;
+
+	memset(out, 0, size);
+	uint16_t copy_size = (size > sizeof(config)) ? sizeof(config) : size;
+	memcpy(out, &config, copy_size);
+	out->size = copy_size;
+	out->checksum = checksum(out);
+	out->size = size;
+
+	ret = copy_to_user(out, cfg, size);
+	dealloc(out, 0x27);
+	return ret;
 }
 
 int sys_write_cobra_config(CobraConfig *cfg)
 {
-	int copy_size;
-	
+	uint16_t size;
 	cfg = get_secure_user_ptr(cfg);
-	
-	if (cfg->size > 4096)
-		return EINVAL;	
-	
-	check_and_correct(cfg);
-	
-	cfg->checksum = checksum(cfg);
-	copy_size = cfg->size - sizeof(config.size);	
-	if (copy_size < 0)
-		copy_size = 0;
-	
-	memcpy(&config.checksum, &cfg->checksum, copy_size);
+
+	int ret = copy_from_user(cfg, &size, sizeof(size));
+	if (ret != SUCCEEDED)
+		return ret;
+
+	if (size < COBRA_CONFIG_HEADER_SIZE || size > COBRA_CONFIG_MAX_SIZE)
+		return EINVAL;
+
+	if (size > sizeof(config))
+		size = sizeof(config);
+
+	CobraConfig new_config = config;
+	ret = copy_from_user(cfg, &new_config, size);
+	if (ret != SUCCEEDED)
+		return ret;
+
+	new_config.size = size;
+	check_and_correct(&new_config);
+	new_config.checksum = checksum(&new_config);
+
+	ret = copy_to_user(&new_config, cfg, size);
+	if (ret != SUCCEEDED)
+		return ret;
+
+	new_config.size = sizeof(config);
+	new_config.checksum = checksum(&new_config);
+	config = new_config;
 	bd_video_region = config.bd_video_region;
 	dvd_video_region = config.dvd_video_region;
 	
