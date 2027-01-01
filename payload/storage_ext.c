@@ -31,7 +31,6 @@
 //#define ps2emu_entry2_semibc 0x165CC0
 
 #define _4KB_	0x1000
-#define _64KB_	0x10000
 
 #define READ_BUF_SIZE			(256*1024)
 #define READ_BUF_SIZE_SECTORS_PSX	(128)
@@ -3408,7 +3407,6 @@ static INLINE int check_files_and_allocate(unsigned int filescount, char *files[
 		if ((len >= MAX_PATH) || (len < 4))
 			return EINVAL;
 
-		if(strcmp(files[i] + (len - 4), ".PNG") == 0) base_offset = _64KB_; // EXT
 
 		allocsize += (len + 1);
 	}
@@ -3561,7 +3559,6 @@ if(cd_sector_size != 2352 && cd_sector_size != 2048 && cd_sector_size != 2336 &&
 			// -- AV: cd sector size
 			char *ext = file + (len - 4);
 
-			if(strcmp(ext, ".PNG") == 0) base_offset = _64KB_; // EXT
 
 			// -- AV: cd sector size
 			if(cd_sector_size == 2352)
@@ -3662,7 +3659,6 @@ int mount_ps2_discfile(unsigned int filescount, char *files[], unsigned int trac
 	int is_2352 = 0;
 	int ret = SUCCEEDED;
 
-	//if(strcmp(files[0] + (strlen(files[0]) - 4), ".PNG") == 0) base_offset = _64KB_; // EXT
 
 	if (trackscount > 1)
 	{
