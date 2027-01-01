@@ -114,6 +114,7 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 		#endif
 		flags|=FLAG_PROTECT;
 		npath+=2;
+		nlen-=2;
 	}
 	if(opath) {
 		olen=strlen(opath);
@@ -126,6 +127,8 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 					break;
 				}
 			}
+			if(opath)
+				olen = store - opath;
 		}
 	}
 	if(opath)
@@ -163,7 +166,6 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 					}
 					//create a link
 					MapEntry_t *link = (MapEntry_t*) alloc(sizeof(MapEntry_t),0x27);
-					mapTableByteSize += sizeof(MapEntry_t);
 					if(!link) {
 						/* #ifdef DEBUG
 							DPRINTF("addMapping: Mapping NOT added, MapEntry_t could not be created: %s\n",opath);
@@ -174,10 +176,8 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 					link->oldpath_len = olen;
 					if (flags & FLAG_COPY) {
 						link->oldpath = (char*)alloc(olen + 1, 0x27);
-						mapTableByteSize += olen + 1;
 						if(!link->oldpath) {
 							dealloc(link, 0x27);
-							mapTableByteSize-=sizeof(MapEntry_t);
 							/* #ifdef DEBUG
 								DPRINTF("addMapping: Mapping NOT added, old_path could not be created: %s\n",opath);
 							#endif */
@@ -192,14 +192,11 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 					link->newpath_len = nlen;
 					link->newpath_len = link->newpath_len < MAX_PATH ? link->newpath_len : MAX_PATH-1;
 					link->newpath = (char*)alloc(MAX_PATH, 0x27);
-					mapTableByteSize+=MAX_PATH;
 					if(!link->newpath) {
 						if(flags & FLAG_COPY) {
 							dealloc(link->oldpath, 0x27);
-							mapTableByteSize-=olen;
 						}
 						dealloc(link, 0x27);
-						mapTableByteSize -= sizeof(MapEntry_t);
 						/* #ifdef DEBUG
 							DPRINTF("addMapping:  Mapping NOT added, new_path could not be created: %s\n",opath);
 						#endif */
@@ -219,6 +216,7 @@ int addMapping(const char *opath, const char *npath, uint32_t flags) {
 						link->next = head;
 						head = link;
 					}
+					mapTableByteSize += sz;
 					mpcount++;
 					#ifdef DEBUG
 						//DPRINTF("addMapping: Mapping Added: %s - Mapping Count: %u - Table Mapping Size: 0x%lx bytes\n", opath, mpcount, mapTableByteSize);
@@ -411,6 +409,18 @@ static bool patchAllMappingStartingWith(const char *opath, char* dst) {
 	}
 	return true;
 }
+static void freeMapping(MapEntry_t *entry) {
+	if(entry->flags & FLAG_COPY) {
+		mapTableByteSize -= entry->oldpath_len + 1;
+		dealloc(entry->oldpath, 0x27);
+	}
+	mapTableByteSize -= sizeof(MapEntry_t) + MAX_PATH;
+	dealloc(entry->newpath, 0x27);
+	dealloc(entry, 0x27);
+	if(mpcount)
+		mpcount--;
+}
+
 //find a link with given key
 static bool deleteAllMappings(uint32_t flags) {
 	#ifdef DEBUG
@@ -449,11 +459,7 @@ static bool deleteAllMappings(uint32_t flags) {
 				//bypass the curr link
 				prev->next = next;
 			}
-			if(curr->flags & FLAG_COPY)
-				dealloc(curr->oldpath, 0x27);
-			dealloc(curr->newpath, 0x27);
-			dealloc(curr, 0x27);
-			if(mpcount)mpcount--;
+			freeMapping(curr);
 		}
 		else{
 			prev=curr;
@@ -516,12 +522,7 @@ static int deleteMapping(const char *opath) {
 			  //bypass the curr link
 			  previous->next = curr->next;
 			}
-			if (curr->flags & FLAG_COPY)
-				dealloc(curr->oldpath, 0x27);
-			dealloc(curr->newpath, 0x27);
-			dealloc(curr, 0x27);
-			if(mpcount)
-				mpcount--;
+			freeMapping(curr);
 			#ifdef DEBUG
 				printMapTableList();
 			#endif
